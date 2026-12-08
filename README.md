@@ -48,6 +48,20 @@ Its settings page is `http://spot-price-display-2.local/` on that house's networ
 Board variants: the ELEGOO 2.8" boards work with the defaults. If the colours are inverted or the picture is mirrored, change `invert_colors` / `mirror_x` /
 `mirror_y` at the top of the YAML. Some CYD variants use an ST7789 instead of an ILI9341 (`display_model`).
 
+## Setting up on another computer
+The code is in git, but `secrets.yaml` (Wi-Fi passwords) and the tools are not. On the new computer:
+```sh
+git clone git@github.com:wickstro/spot-price-display.git   # needs a key with access to the private repo
+cd spot-price-display
+git config user.name "Lotta Hardman"; git config user.email lotta.hardman@gmail.com
+python3 -m venv .venv && .venv/bin/pip install esphome pillow
+cp secrets.example.yaml secrets.yaml   # then fill it in
+```
+- Use the **same `ota_password`** as on the first computer if this one should also update the home display over
+  Wi-Fi; any value works for a board that is flashed over USB for the first time.
+- Linux: the user must be allowed to use the USB serial port (`dialout` on Debian/Ubuntu, `uucp` on Arch), then log
+  out and in. macOS: no setup needed for the CH340 on recent versions.
+
 ## To fill in
 | Setting | Value | From |
 |---|---|---|

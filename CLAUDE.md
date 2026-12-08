@@ -32,6 +32,11 @@ know when not to run the washing machine or take a shower. Started 2026-11-18.
 - Firmware: ESPHome. The https fetch blocks the loop ~10 s about once an hour (screen freezes briefly); fine for now.
 - Flashing over USB needs the user in the `uucp` group (`/dev/ttyUSB0`); CH340 fails reading at 921600 baud, use 460800.
 
+## Status (2026-12-08)
+- Unit 1 runs at home (flashed from the home desktop). Unit 2 is not flashed yet: planned for 2026-12-09 at the
+  other house, from the laptop (fresh clone; see README "Setting up on another computer"). Steps there: fill in
+  `secrets.yaml` (wifi + wifi2), plug in the board, `esphome run spot-price-display-2.yaml`, check the screen.
+
 ## Git
 - Commit as Lotta Hardman <lotta.hardman@gmail.com> (set in this repo's config; the laptop's global identity is
   the work address, never use it). Remote: github.com/wickstro/spot-price-display (private), via the SSH host

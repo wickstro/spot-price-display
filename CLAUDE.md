@@ -29,7 +29,9 @@ know when not to run the washing machine or take a shower. Started 2026-11-18.
 - Unit 1 = `spot-price-display` (home, 192.168.100.171). Unit 2 = `spot-price-display-2.yaml` for the user's
   other house, on that house's Wi-Fi (`wifi2_*` secrets); it can only be updated over Wi-Fi from there.
 - Powered by VCREEN USB-A chargers (USB-A avoids the USB-C CC-resistor problem).
-- Firmware: ESPHome. The https fetch blocks the loop ~10 s about once an hour (screen freezes briefly); fine for now.
+- Firmware: ESPHome. The price download runs in a FreeRTOS task (`spot_fetch.h`); RAM is tight (77 kB screen
+  buffer, ~90 kB free before the TLS handshake), so allocate after connecting.
+- No speaker attached, on purpose (decided 2026-12-08): the chime code stays but is silent. Don't suggest speakers.
 - Flashing over USB needs the user in the `uucp` group (`/dev/ttyUSB0`); CH340 fails reading at 921600 baud, use 460800.
 
 ## Status (2026-12-08)

@@ -22,10 +22,14 @@ know when not to run the washing machine or take a shower. Started 2026-11-18.
 - Alternative: `https://api.spot-hinta.fi/TodayAndDayForward` (15-min, €/kWh, with and without VAT, local times).
 - Since 2025-10 the Nordic day-ahead market uses 15-minute slots: handle 15-min prices, not hourly.
 
-## Hardware (proposed, not bought)
-- ESP32 board with a built-in colour screen. For readability across a room prefer the 2.8" 320×240
-  "Cheap Yellow Display" (ESP32-2432S028R, ~15 €) over the 1.9" LilyGO T-Display-S3.
-- Firmware: ESPHome (YAML + small C++ lambdas, Wi-Fi updates) unless that gets in the way; Arduino is the fallback.
+## Hardware (bought, running since 2026-12-08)
+- ELEGOO 2.8" ESP32 display 2-pack with acrylic cases (Amazon.de B0FHZW8MTC): a Cheap Yellow Display clone,
+  ESP32-D0WD-V3, 4 MB flash, no PSRAM, CH340 USB serial. Works with the CYD pins, `ILI9341`,
+  `invert_colors: false`, `mirror_x: false`, `mirror_y: false`. Factory demo backed up in `backup/` (git-ignored).
+- Unit 1 = `spot-price-display`; unit 2 gets `-s name spot-price-display-2` (see README).
+- Powered by VCREEN USB-A chargers (USB-A avoids the USB-C CC-resistor problem).
+- Firmware: ESPHome. The https fetch blocks the loop ~10 s about once an hour (screen freezes briefly); fine for now.
+- Flashing over USB needs the user in the `uucp` group (`/dev/ttyUSB0`); CH340 fails reading at 921600 baud, use 460800.
 
 ## Git
 - Commit as Lotta Hardman <lotta.hardman@gmail.com> (set in this repo's config; the laptop's global identity is

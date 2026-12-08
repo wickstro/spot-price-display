@@ -38,7 +38,7 @@ Second display: build the same file with its own name, so the two don't clash on
 ```
 Its settings page is then `http://spot-price-display-2.local/`. Use the same `-s` options for later Wi-Fi updates.
 
-Board variants: if the colours are inverted or the picture is mirrored, change `invert_colors` / `mirror_x` /
+Board variants: the ELEGOO 2.8" boards work with the defaults. If the colours are inverted or the picture is mirrored, change `invert_colors` / `mirror_x` /
 `mirror_y` at the top of the YAML. Some CYD variants use an ST7789 instead of an ILI9341 (`display_model`).
 
 ## To fill in

@@ -12,7 +12,7 @@ substitutions:
   # If the picture is mirrored/upside down, change mirror_x / mirror_y.
   display_model: ILI9341
   invert_colors: "false"
-  mirror_x: "true"
+  mirror_x: "false"
   mirror_y: "false"
   price_url: https://api.porssisahko.net/v2/latest-prices.json
 

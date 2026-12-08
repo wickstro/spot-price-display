@@ -75,6 +75,8 @@ def render(slots, now, s=SETTINGS, offset=0, show_all=False):
     n = 48
     off = clamp_offset(idx, len(slots), n, offset)
     start = idx + off
+    if off == 0:
+        start = max(idx - 4, 0)  # 1 h back, so the now line sits a bit in from the edge
     if off:
         render_scrolled_top(d, slots, start, n, now, s)
     else:
@@ -184,8 +186,6 @@ def render_chart(d, slots, idx, start, n, s):
         x0, x1 = i * 320 // n, (i + 1) * 320 // n - 1
         y = min(y_of(v), ch_bot - 1)
         d.rectangle([x0, y, x1 - 1, ch_bot - 1], fill=colour(s, v))
-        if start + i == idx:
-            d.rectangle([x0, y - 1, x1 - 1, ch_bot - 1], outline=WHITE)
         lt = datetime.fromtimestamp(st, TZ)
         if lt.minute == 0 and lt.hour % 3 == 0:
             d.line([x0, ch_bot, x0, ch_bot + 3], fill=LINE)
@@ -194,6 +194,12 @@ def render_chart(d, slots, idx, start, n, s):
         y = y_of(lim)
         for x in range(0, 320, 6):
             d.line([x, y, x + 2, y], fill=LINE)
+    if start <= idx < start + n:
+        i = idx - start
+        x0, x1 = i * 320 // n, (i + 1) * 320 // n - 1
+        frac = (datetime.now(timezone.utc).timestamp() - slots[idx][0]) / SLOT
+        xn = x0 + int((x1 - x0) * frac)
+        d.rectangle([xn, ch_top - 4, xn + 1, ch_bot - 1], fill=WHITE)
     my = (ch_top + ch_bot) // 2
     if start > 0:
         d.polygon([(1, my), (11, my - 11), (11, my + 11)], fill="black")

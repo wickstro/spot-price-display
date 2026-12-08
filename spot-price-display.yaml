@@ -351,6 +351,9 @@ display:
       bool touch_on = id(touch_scroll).state;
       int off = touch_on ? spot::clamp_offset(idx, t->count, N, id(view_offset)) : 0;
       int start = idx + off;
+      const int LOOKBACK = 4;  // at "now" the chart starts 1 h back, so the now line sits a bit in from the edge
+      if (off == 0 && idx >= 0)
+        start = idx >= LOOKBACK ? idx - LOOKBACK : 0;
 
       if (touch_on && id(overview) && idx >= 0) {
         // ---- "Show all": every known price on one screen ----
@@ -491,7 +494,7 @@ display:
           it.print(4, 2, id(font_small), text, TextAlign::TOP_LEFT, "offline");
       }
 
-      // ---- Bottom: 12 h (48 quarter-hour bars) from `start` ----
+      // ---- Bottom: 12 h (48 quarter-hour bars) from `start`; at now: 1 h back, 11 h ahead ----
       if (idx < 0) return;
       float maxv = s.red_from + 2.0f;
       for (int i = 0; i < N && start + i < t->count; i++) {
@@ -509,8 +512,6 @@ display:
         int y = y_of(v);
         if (y > CH_BOT - 1) y = CH_BOT - 1;  // always at least 1 px
         it.filled_rectangle(x0, y, x1b - x0, CH_BOT - y, colour_of(spot::colour_for(s, v)));
-        if (start + i == idx)
-          it.rectangle(x0, y - 1, x1b - x0, CH_BOT - y + 1, WHITE);  // now
         ESPTime lt = ESPTime::from_epoch_local(sl.start);
         if (lt.minute == 0 && lt.hour % 3 == 0) {
           it.line(x0, CH_BOT, x0, CH_BOT + 3, LINE);
@@ -522,6 +523,13 @@ display:
         int y = y_of(lim);
         for (int x = 0; x < 320; x += 6)
           it.line(x, y, x + 2, y, LINE);
+      }
+      // white line at the current time (within the current quarter-hour)
+      if (idx >= start && idx < start + N) {
+        int i = idx - start;
+        int x0 = i * 320 / N, x1b = (i + 1) * 320 / N - 1;
+        int xn = x0 + (int) ((x1b - x0) * (long) (tnow - t->slots[idx].start) / spot::SLOT_SECONDS);
+        it.filled_rectangle(xn, CH_TOP - 4, 2, CH_BOT - CH_TOP + 4, WHITE);
       }
       // scroll arrows: only where there is more to see
       if (touch_on) {

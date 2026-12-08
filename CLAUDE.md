@@ -26,7 +26,8 @@ know when not to run the washing machine or take a shower. Started 2026-11-18.
 - ELEGOO 2.8" ESP32 display 2-pack with acrylic cases (Amazon.de B0FHZW8MTC): a Cheap Yellow Display clone,
   ESP32-D0WD-V3, 4 MB flash, no PSRAM, CH340 USB serial. Works with the CYD pins, `ILI9341`,
   `invert_colors: false`, `mirror_x: false`, `mirror_y: false`. Factory demo backed up in `backup/` (git-ignored).
-- Unit 1 = `spot-price-display`; unit 2 gets `-s name spot-price-display-2` (see README).
+- Unit 1 = `spot-price-display` (home, 192.168.100.171). Unit 2 = `spot-price-display-2.yaml` for the user's
+  other house, on that house's Wi-Fi (`wifi2_*` secrets); it can only be updated over Wi-Fi from there.
 - Powered by VCREEN USB-A chargers (USB-A avoids the USB-C CC-resistor problem).
 - Firmware: ESPHome. The https fetch blocks the loop ~10 s about once an hour (screen freezes briefly); fine for now.
 - Flashing over USB needs the user in the `uucp` group (`/dev/ttyUSB0`); CH340 fails reading at 921600 baud, use 460800.

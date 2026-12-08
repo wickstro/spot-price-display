@@ -1,0 +1,13 @@
+# Second display, for the other house: the same firmware as spot-price-display.yaml, with its own name and Wi-Fi.
+# Fill in wifi2_ssid / wifi2_password in secrets.yaml.
+# Build/flash: esphome run spot-price-display-2.yaml   (first time over USB, later over Wi-Fi from that house)
+substitutions:
+  name: spot-price-display-2
+  friendly_name: Spot price display 2
+
+packages:
+  base: !include spot-price-display.yaml
+
+wifi:
+  ssid: !secret wifi2_ssid
+  password: !secret wifi2_password

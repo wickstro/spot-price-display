@@ -9,7 +9,8 @@ when to wait with the washing machine or the shower. It only shows the price; it
    colour each slot:
    green under 10 c/kWh, yellow 10–20, red from 20 c/kWh.
 2. **Screen:** top half filled with the colour of the price now, the price in c/kWh in big digits and when it's
-   green again; bottom half a bar chart of the next 12 h (48 quarter-hours) in green/yellow/red. Grey = no data.
+   green again; bottom half a bar chart of 12 h (1 h back, 11 h ahead; 48 quarter-hours) in green/yellow/red with a white line
+   at the current time. Grey = no data.
 3. **Hardware:** an ESP32 board with a built-in 2.8" colour screen, in a small case, on a USB charger.
 
 ## Files
@@ -37,11 +38,12 @@ prices** on one screen (average, cheapest, dearest, hours per colour); any tap o
 The fees and colour limits are settings on the board's web page (`http://spot-price-display.local/`), stored in
 flash. Without Wi-Fi it opens a hotspot "Spot price display" for setting up the network.
 
-Second display: build the same file with its own name, so the two don't clash on the network:
+Second display (the other house): `spot-price-display-2.yaml` builds the same firmware with its own name and its
+own Wi-Fi (`wifi2_ssid` / `wifi2_password` in `secrets.yaml`):
 ```sh
-.venv/bin/esphome -s name spot-price-display-2 -s friendly_name "Spot price display 2" run spot-price-display.yaml
+.venv/bin/esphome run spot-price-display-2.yaml
 ```
-Its settings page is then `http://spot-price-display-2.local/`. Use the same `-s` options for later Wi-Fi updates.
+Its settings page is `http://spot-price-display-2.local/` on that house's network.
 
 Board variants: the ELEGOO 2.8" boards work with the defaults. If the colours are inverted or the picture is mirrored, change `invert_colors` / `mirror_x` /
 `mirror_y` at the top of the YAML. Some CYD variants use an ST7789 instead of an ILI9341 (`display_model`).

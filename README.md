@@ -19,6 +19,7 @@ when to wait with the washing machine or the shower. It only shows the price; it
 | `spot-price-display.yaml` | ESPHome firmware for the ESP32-2432S028R ("Cheap Yellow Display") |
 | `spot_price_logic.h` | Price logic (total price, colours, next green), plain C++ |
 | `spot_state.h` | The price tables used by the firmware |
+| `spot_fetch.h` | Price download in a background task |
 | `test/test_logic.cpp` | Laptop tests for the logic |
 | `tools/preview.py` | Renders a PNG of the screen with today's real prices (`--offset 24` scrolled, `--all` overview) |
 
@@ -34,6 +35,10 @@ g++ -std=c++17 -Wall -o /tmp/test_logic test/test_logic.cpp && /tmp/test_logic
 and, after ~14:00, tomorrow). While scrolled, the top shows the hours on screen and the cheapest quarter-hour in
 them; tap the top area, or wait 30 s, to get back to now. Tapping the top area while at "now" shows **all known
 prices** on one screen (average, cheapest, dearest, hours per colour); any tap or 30 s goes back. "Scroll by touch" on the web page turns this off.
+
+**Night and sound:** between "Night from" and "Night until" (default 22–7) the screen dims to "Brightness, night"
+(0 % = off); a tap brightens it for 30 s. When the price turns green from yellow or red, it plays a short chime on
+a speaker plugged into the board's speaker connector (not at night). Both are settings on the web page.
 
 The fees and colour limits are settings on the board's web page (`http://spot-price-display.local/`), stored in
 flash. Without Wi-Fi it opens a hotspot "Spot price display" for setting up the network.
@@ -70,9 +75,9 @@ Board variants: the ELEGOO 2.8" boards work with the defaults. If the colours ar
 - [ ] Commit any changes and push.
 
 ### Later, maybe
-- [ ] The hourly price download freezes the screen for about 10 s; could be moved off the main loop.
-- [ ] A short chime from the speaker output when the price turns green (needs a small speaker).
-- [ ] Night mode: dim the backlight at night.
+- [x] The hourly price download no longer freezes the screen (runs in a background task, `spot_fetch.h`).
+- [x] Chime when the price turns green (speaker connector; silent at night; "Chime when green", "Test chime").
+- [x] Night dimming ("Brightness, day / night", "Night from / until"; a tap at night brightens for 30 s).
 
 ## Setting up on another computer
 The code is in git, but `secrets.yaml` (Wi-Fi passwords) and the tools are not. On the new computer:

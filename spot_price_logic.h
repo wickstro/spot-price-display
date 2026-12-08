@@ -157,6 +157,19 @@ class PriceTable {
   }
 };
 
+// Night hours for dimming: [from, until) in local hours; wraps past midnight when from > until (22 -> 7).
+// from == until means no night.
+inline bool in_night(int hour, int from, int until) {
+  if (from == until)
+    return false;
+  if (from < until)
+    return hour >= from && hour < until;
+  return hour >= from || hour < until;
+}
+
+// Chime when the price turns green from yellow or red (not at start-up, not after "no data").
+inline bool should_chime(int prev, int now) { return now == GREEN && (prev == YELLOW || prev == RED); }
+
 // Scrolling the chart. The chart shows `window` slots starting at now_idx + offset. Returns the offset clamped so
 // the chart starts at or after the first known slot and never goes further forward than needed to show the last
 // known slot (forward is never limited below 0: offset 0 = now is always allowed).

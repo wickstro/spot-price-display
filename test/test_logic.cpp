@@ -119,6 +119,17 @@ int main() {
   CHECK(clamp_offset(-1, 0, 48, 24) == 0);
   CHECK(clamp_offset(-1, 192, 48, -24) == 0);
 
+  // Night hours
+  CHECK(in_night(22, 22, 7) && in_night(23, 22, 7) && in_night(0, 22, 7) && in_night(6, 22, 7));
+  CHECK(!in_night(7, 22, 7) && !in_night(12, 22, 7) && !in_night(21, 22, 7));
+  CHECK(in_night(1, 0, 6) && !in_night(6, 0, 6) && !in_night(23, 0, 6));
+  CHECK(!in_night(3, 5, 5));
+
+  // Chime
+  CHECK(should_chime(YELLOW, GREEN) && should_chime(RED, GREEN));
+  CHECK(!should_chime(GREEN, GREEN) && !should_chime(GREY, GREEN) && !should_chime(-1, GREEN));
+  CHECK(!should_chime(GREEN, YELLOW) && !should_chime(YELLOW, RED));
+
   if (failures) {
     printf("%d check(s) failed\n", failures);
     return 1;

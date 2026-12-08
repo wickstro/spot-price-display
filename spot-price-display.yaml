@@ -24,11 +24,16 @@ esphome:
   includes:
     - spot_price_logic.h
     - spot_state.h
+    - spot_fetch.h
 
 esp32:
   board: esp32dev
   framework:
     type: esp-idf  # esp-idf has the CA bundle for https with verify_ssl
+    sdkconfig_options:
+      # Smaller TLS send buffer (we only send a short GET): leaves ~12 kB more RAM for the price download.
+      CONFIG_MBEDTLS_ASYMMETRIC_CONTENT_LEN: y
+      CONFIG_MBEDTLS_SSL_OUT_CONTENT_LEN: "4096"
 
 logger:
 
@@ -64,6 +69,12 @@ globals:
   - id: overview         # "show all": every known price on one screen
     type: bool
     initial_value: "false"
+  - id: applied_brightness
+    type: float
+    initial_value: "-1"
+  - id: prev_colour      # for the chime; -1 = not known yet (no chime at start-up)
+    type: int
+    initial_value: "-1"
 
 time:
   - platform: sntp
@@ -78,52 +89,37 @@ http_request:
   verify_ssl: true
   timeout: 15s
 
+# Kept for its https setup (certificate bundle); the download itself runs in a background task (spot_fetch.h)
+# so the screen doesn't freeze.
+
 script:
   - id: fetch_prices
     mode: single
     then:
-      - if:
-          condition:
-            lambda: 'return id(sntp_time).now().is_valid();'
-          then:
-            - http_request.get:
-                url: ${price_url}
-                capture_response: true
-                max_response_buffer_size: 32768
-                on_response:
-                  then:
-                    - lambda: |-
-                        if (response->status_code != 200) {
-                          ESP_LOGW("prices", "HTTP %d", response->status_code);
-                          return;
-                        }
-                        spot::PriceTable *tmp = spot::spare;
-                        tmp->clear();
-                        bool ok = json::parse_json(body, [tmp](JsonObject root) -> bool {
-                          JsonArray arr = root["prices"];
-                          if (arr.isNull()) return false;
-                          for (JsonObject p : arr) {
-                            const char *start = p["startDate"];
-                            if (start == nullptr || !p["price"].is<float>()) continue;
-                            tmp->add(spot::parse_iso_utc(start), p["price"].as<float>());
-                          }
-                          return true;
-                        });
-                        if (!ok || tmp->count == 0) {
-                          ESP_LOGW("prices", "could not parse the price list");
-                          return;
-                        }
-                        tmp->last_fetch = id(sntp_time).now().timestamp;
-                        // Swap the tables so the display never sees a half-filled one.
-                        spot::spare = spot::current;
-                        spot::current = tmp;
-                        ESP_LOGI("prices", "%d slots, known until %ld", tmp->count, (long) tmp->known_until());
-                        id(tft).update();
-                on_error:
-                  then:
-                    - logger.log:
-                        level: WARN
-                        format: "price fetch failed"
+      - lambda: |-
+          if (!id(sntp_time).now().is_valid()) return;
+          if (!spot::start_fetch("${price_url}"))
+            ESP_LOGD("prices", "download already running");
+
+  # Backlight: day or night brightness; a touch at night brightens for 30 s.
+  - id: apply_brightness
+    mode: queued
+    then:
+      - lambda: |-
+          auto now = id(sntp_time).now();
+          bool night = now.is_valid() && spot::in_night(now.hour, (int) id(night_from).state, (int) id(night_until).state);
+          bool awake = id(last_touch_ms) != 0 && millis() - id(last_touch_ms) < 30000;
+          float b = (night && !awake ? id(night_brightness).state : id(day_brightness).state) / 100.0f;
+          if (b == id(applied_brightness)) return;
+          id(applied_brightness) = b;
+          auto call = b <= 0.0f ? id(backlight).turn_off() : id(backlight).turn_on();
+          if (b > 0.0f) call.set_brightness(b);
+          call.set_transition_length(800);
+          call.perform();
+
+  - id: play_chime
+    then:
+      - rtttl.play: "green:d=16,o=6,b=140:c,e,g,8c7"
 
 # Fetch hourly, and every 15 min from 14:00 local until tomorrow's prices are in.
 interval:
@@ -137,13 +133,42 @@ interval:
           bool waiting_for_tomorrow = now.hour >= 14 && (long) (t->known_until() - now.timestamp) < 12 * 3600;
           if (t->last_fetch == 0 || since >= 3600 - 60 || waiting_for_tomorrow)
             id(fetch_prices).execute();
-  # Redraw so the colour changes on the quarter-hour.
+  # Redraw so the colour changes on the quarter-hour; chime when it turns green.
   - interval: 30s
     then:
+      - lambda: |-
+          auto now = id(sntp_time).now();
+          if (!now.is_valid()) return;
+          spot::Settings s;
+          s.margin = id(margin).state;
+          s.green_below = id(green_below).state;
+          s.red_from = id(red_from).state;
+          int c = spot::current->colour_now(s, now.timestamp);
+          bool night = spot::in_night(now.hour, (int) id(night_from).state, (int) id(night_until).state);
+          if (spot::should_chime(id(prev_colour), c) && id(chime_on).state && !night) {
+            ESP_LOGI("chime", "price turned green");
+            id(play_chime).execute();
+          }
+          id(prev_colour) = c;
       - component.update: tft
-  # Back to "now" 30 s after the last touch.
+  # Every second: pick up a finished download, set the backlight, go back to "now" 30 s after the last touch.
   - interval: 1s
     then:
+      - lambda: |-
+          int fs = spot::fetch_state;
+          if (fs == spot::FETCH_DONE) {
+            spot::PriceTable *tmp = spot::spare;
+            tmp->last_fetch = id(sntp_time).now().timestamp;
+            spot::spare = spot::current;   // swap, so the display never sees a half-filled table
+            spot::current = tmp;
+            spot::fetch_state = spot::FETCH_IDLE;
+            ESP_LOGI("prices", "%d slots, known until %ld", tmp->count, (long) tmp->known_until());
+            id(tft).update();
+          } else if (fs == spot::FETCH_FAILED) {
+            spot::fetch_state = spot::FETCH_IDLE;
+            ESP_LOGW("prices", "price fetch failed");
+          }
+      - script.execute: apply_brightness
       - lambda: |-
           if ((id(view_offset) != 0 || id(overview)) && millis() - id(last_touch_ms) > 30000) {
             id(view_offset) = 0;
@@ -152,7 +177,18 @@ interval:
           }
 
 # Touch scrolling can be turned off on the web page (back to the basic display).
+button:
+  - platform: template
+    name: "Test chime"
+    on_press:
+      - script.execute: play_chime
+
 switch:
+  - platform: template
+    id: chime_on
+    name: "Chime when green"
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
   - platform: template
     id: touch_scroll
     name: "Scroll by touch"
@@ -166,6 +202,44 @@ switch:
 
 # ---- Settings (stored in flash, editable on the web page). Placeholders until the bill values are known. ----
 number:
+  - platform: template
+    id: day_brightness
+    name: "Brightness, day"
+    unit_of_measurement: "%"
+    optimistic: true
+    restore_value: true
+    initial_value: 100
+    min_value: 5
+    max_value: 100
+    step: 5
+  - platform: template
+    id: night_brightness
+    name: "Brightness, night"
+    unit_of_measurement: "%"
+    optimistic: true
+    restore_value: true
+    initial_value: 15
+    min_value: 0
+    max_value: 100
+    step: 5
+  - platform: template
+    id: night_from
+    name: "Night from (hour)"
+    optimistic: true
+    restore_value: true
+    initial_value: 22
+    min_value: 0
+    max_value: 23
+    step: 1
+  - platform: template
+    id: night_until
+    name: "Night until (hour)"
+    optimistic: true
+    restore_value: true
+    initial_value: 7
+    min_value: 0
+    max_value: 23
+    step: 1
   - platform: template
     id: margin
     name: "Seller's margin"
@@ -200,13 +274,21 @@ number:
 # ---- Hardware ----
 output:
   - platform: ledc
+    id: speaker_pwm
+    pin: GPIO26  # speaker connector on the board (needs a small speaker plugged in)
+  - platform: ledc
     id: backlight_pwm
     pin: GPIO21
+
+rtttl:
+  output: speaker_pwm
+  gain: 60%
 
 light:
   - platform: monochromatic
     id: backlight
     name: Backlight
+    internal: true  # set by "Brightness, day / night" instead
     output: backlight_pwm
     restore_mode: ALWAYS_ON
 
@@ -246,8 +328,19 @@ touchscreen:
     on_touch:
       - lambda: |-
           ESP_LOGI("touch", "x=%d y=%d (raw %d,%d)", touch.x, touch.y, touch.x_raw, touch.y_raw);
+          {
+            // At night, when dimmed, the first tap only brightens the screen (for 30 s).
+            auto tn = id(sntp_time).now();
+            bool night = tn.is_valid() && spot::in_night(tn.hour, (int) id(night_from).state, (int) id(night_until).state);
+            bool awake = id(last_touch_ms) != 0 && millis() - id(last_touch_ms) < 30000;
+            bool dimmed = night && !awake && id(night_brightness).state < id(day_brightness).state;
+            id(last_touch_ms) = millis();
+            if (dimmed) {
+              id(apply_brightness).execute();
+              return;
+            }
+          }
           if (!id(touch_scroll).state) return;
-          id(last_touch_ms) = millis();
           auto now = id(sntp_time).now();
           if (!now.is_valid()) return;
           const spot::PriceTable *t = spot::current;

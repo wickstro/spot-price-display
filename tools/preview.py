@@ -60,7 +60,7 @@ def clamp_offset(now_idx, count, window, offset):
     return max(0, min(now_idx + offset, max_start)) - now_idx
 
 
-def render(slots, now, s=SETTINGS, offset=0):
+def render(slots, now, s=SETTINGS, offset=0, show_all=False):
     img = Image.new("RGB", (320, 240), "black")
     d = ImageDraw.Draw(img)
     idx = next((i for i, (st, _) in enumerate(slots) if st <= now < st + SLOT), -1)
@@ -68,6 +68,9 @@ def render(slots, now, s=SETTINGS, offset=0):
     if idx < 0:
         d.rectangle([0, 0, 319, top_h - 1], fill=GREY)
         d.text((160, 50), "No price data", font=font(22), fill=WHITE, anchor="mm")
+        return img
+    if show_all:
+        render_all(d, slots, idx, now, s)
         return img
     n = 48
     off = clamp_offset(idx, len(slots), n, offset)
@@ -78,6 +81,53 @@ def render(slots, now, s=SETTINGS, offset=0):
         render_top(d, slots, idx, now, s)
     render_chart(d, slots, idx, start, n, s)
     return img
+
+
+def render_all(d, slots, idx, now, s):
+    d.rectangle([0, 0, 319, 129], fill=(0x2A, 0x34, 0x40))
+    mid, small = font(22), font(13)
+    vals = [total(s, st, sp) for st, sp in slots]
+    today = datetime.fromtimestamp(now, TZ).date()
+
+    def when(i):
+        x = datetime.fromtimestamp(slots[i][0], TZ)
+        day = {0: "today", 1: "tomorrow", -1: "yesterday"}.get((x.date() - today).days, "")
+        return f"{day} {x:%H:%M}"
+
+    lo, hi = vals.index(min(vals)), vals.index(max(vals))
+    cols = [colour(s, v) for v in vals]
+    d.text((160, 18), f"All prices, {len(slots) // 4} h", font=mid, fill=WHITE, anchor="mm")
+    d.text((160, 46), f"Average {sum(vals) / len(vals):.1f} c/kWh", font=mid, fill=WHITE, anchor="mm")
+    d.text((160, 72), f"Cheapest {vals[lo]:.1f} c  {when(lo)}", font=small, fill=WHITE, anchor="mm")
+    d.text((160, 90), f"Dearest {vals[hi]:.1f} c  {when(hi)}", font=small, fill=WHITE, anchor="mm")
+    for x, name, c in ((53, "Green", GREEN), (160, "Yellow", YELLOW), (267, "Red", RED)):
+        d.text((x, 112), f"{name} {cols.count(c) / 4:.0f} h", font=small, fill=c, anchor="mm")
+    ch_top, ch_bot, n = 138, 222, len(slots)
+    maxv = max([s["red_from"] + 2] + vals)
+
+    def y_of(v):
+        return ch_bot - int((ch_bot - ch_top) * max(v, 0) / maxv)
+
+    for i, v in enumerate(vals):
+        x0, x1 = i * 320 // n, (i + 1) * 320 // n
+        d.rectangle([x0, min(y_of(v), ch_bot - 1), max(x1 - 1, x0), ch_bot - 1], fill=cols[i])
+    for lim in (s["green_below"], s["red_from"]):
+        y = y_of(lim)
+        for x in range(0, 320, 6):
+            d.line([x, y, x + 2, y], fill=LINE)
+    for i, (st, _) in enumerate(slots):
+        lt, x0 = datetime.fromtimestamp(st, TZ), i * 320 // n
+        if lt.minute:
+            continue
+        if lt.hour == 0:
+            d.line([x0, ch_top - 4, x0, ch_bot + 3], fill=LINE)
+            if x0 < 295:
+                d.text((x0 + 3, ch_bot + 4), f"{lt:%a}", font=small, fill=WHITE, anchor="la")
+        elif lt.hour in (12, 18):
+            d.line([x0, ch_bot, x0, ch_bot + 3], fill=LINE)
+            d.text((x0, ch_bot + 4), f"{lt.hour:02d}", font=small, fill=LINE, anchor="ma")
+    xn = idx * 320 // n
+    d.rectangle([xn, ch_top - 4, xn + 1, ch_bot - 1], fill=WHITE)
 
 
 def render_scrolled_top(d, slots, start, n, now, s):
@@ -157,10 +207,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("out", nargs="?", default="preview.png")
     ap.add_argument("--scale", type=int, default=3)
+    ap.add_argument("--all", action="store_true", help="the \"show all\" overview")
     ap.add_argument("--offset", type=int, default=0, help="scroll, in quarter-hours (24 = 6 h forward)")
     a = ap.parse_args()
     now = int(datetime.now(timezone.utc).timestamp())
-    img = render(fetch(), now, offset=a.offset)
+    img = render(fetch(), now, offset=a.offset, show_all=a.all)
     img.resize((320 * a.scale, 240 * a.scale), Image.NEAREST).save(a.out)
     print(f"wrote {a.out}")
 

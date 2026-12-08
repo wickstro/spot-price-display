@@ -119,6 +119,34 @@ class PriceTable {
     return last_fetch == 0 || now - last_fetch > max_age;
   }
 
+  // Overview of the slots in [start, start + n): average, cheapest/dearest slot, quarter-hours per colour.
+  struct Summary {
+    int slots = 0, green = 0, yellow = 0, red = 0;
+    int cheapest = -1, dearest = -1;
+    float avg = 0;
+  };
+  Summary summarize(const Settings &s, int start, int n) const {
+    Summary r;
+    float sum = 0;
+    for (int i = start < 0 ? 0 : start; i < start + n && i < count; i++) {
+      float v = total_price(s, slots[i]);
+      sum += v;
+      r.slots++;
+      switch (colour_for(s, v)) {
+        case GREEN: r.green++; break;
+        case YELLOW: r.yellow++; break;
+        default: r.red++; break;
+      }
+      if (r.cheapest < 0 || v < total_price(s, slots[r.cheapest]))
+        r.cheapest = i;
+      if (r.dearest < 0 || v > total_price(s, slots[r.dearest]))
+        r.dearest = i;
+    }
+    if (r.slots)
+      r.avg = sum / r.slots;
+    return r;
+  }
+
   // Index of the cheapest slot in [start, start + n), or -1 if none.
   int cheapest_in(const Settings &s, int start, int n) const {
     int best = -1;

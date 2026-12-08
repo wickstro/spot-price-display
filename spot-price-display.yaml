@@ -61,6 +61,9 @@ globals:
   - id: last_touch_ms
     type: uint32_t
     initial_value: "0"
+  - id: overview         # "show all": every known price on one screen
+    type: bool
+    initial_value: "false"
 
 time:
   - platform: sntp
@@ -142,8 +145,9 @@ interval:
   - interval: 1s
     then:
       - lambda: |-
-          if (id(view_offset) != 0 && millis() - id(last_touch_ms) > 30000) {
+          if ((id(view_offset) != 0 || id(overview)) && millis() - id(last_touch_ms) > 30000) {
             id(view_offset) = 0;
+            id(overview) = false;
             id(tft).update();
           }
 
@@ -155,7 +159,7 @@ switch:
     optimistic: true
     restore_mode: RESTORE_DEFAULT_ON
     on_turn_off:
-      - lambda: 'id(view_offset) = 0;'
+      - lambda: 'id(view_offset) = 0; id(overview) = false;'
       - component.update: tft
     on_turn_on:
       - component.update: tft
@@ -218,7 +222,8 @@ spi:
     mosi_pin: GPIO32
     miso_pin: GPIO39
 
-# Resistive touch (XPT2046). Tap the right/left half of the chart to scroll 6 h, tap the top area for "now".
+# Resistive touch (XPT2046). Tap the right/left half of the chart to scroll 6 h; tap the top area for "now",
+# or, when already at now, for "show all" (every known price on one screen).
 # If left/right or top/bottom come out swapped, flip touch_mirror_x / touch_mirror_y in substitutions.
 touchscreen:
   - platform: xpt2046
@@ -247,9 +252,20 @@ touchscreen:
           if (!now.is_valid()) return;
           const spot::PriceTable *t = spot::current;
           int idx = t->index_at(now.timestamp);
+          if (id(overview)) {                      // any tap leaves "show all"
+            id(overview) = false;
+            id(view_offset) = 0;
+            id(tft).update();
+            return;
+          }
           int off = id(view_offset);
+          if (touch.y < 130 && off == 0 && idx >= 0) {
+            id(overview) = true;                   // top area at "now": show all
+            id(tft).update();
+            return;
+          }
           if (touch.y < 130)
-            off = 0;                               // top area: back to now
+            off = 0;                               // top area while scrolled: back to now
           else
             off += (touch.x >= 160) ? 24 : -24;    // chart: 6 h forward / back
           off = spot::clamp_offset(idx, t->count, 48, off);
@@ -335,6 +351,80 @@ display:
       bool touch_on = id(touch_scroll).state;
       int off = touch_on ? spot::clamp_offset(idx, t->count, N, id(view_offset)) : 0;
       int start = idx + off;
+
+      if (touch_on && id(overview) && idx >= 0) {
+        // ---- "Show all": every known price on one screen ----
+        const Color SLATE(0x2A, 0x34, 0x40);
+        it.filled_rectangle(0, 0, 320, TOP_H, SLATE);
+        auto r = t->summarize(s, 0, t->count);
+        auto when = [&](int i, char *out, size_t n) {
+          ESPTime x = ESPTime::from_epoch_local(t->slots[i].start);
+          int d = x.day_of_year - now.day_of_year;
+          if (d < -300) d += 365; else if (d > 300) d -= 365;
+          const char *day = d == 0 ? "today" : d == 1 ? "tomorrow" : d == -1 ? "yesterday" : "";
+          snprintf(out, n, "%s %02d:%02d", day, x.hour, x.minute);
+        };
+        char line[56], w1[24], w2[24];
+        snprintf(line, sizeof(line), "All prices, %d h", r.slots / 4);
+        it.print(160, 18, id(font_mid), WHITE, TextAlign::CENTER, line);
+        snprintf(line, sizeof(line), "Average %.1f c/kWh", r.avg);
+        it.print(160, 46, id(font_mid), WHITE, TextAlign::CENTER, line);
+        when(r.cheapest, w1, sizeof(w1));
+        when(r.dearest, w2, sizeof(w2));
+        snprintf(line, sizeof(line), "Cheapest %.1f c  %s", spot::total_price(s, t->slots[r.cheapest]), w1);
+        it.print(160, 72, id(font_small), WHITE, TextAlign::CENTER, line);
+        snprintf(line, sizeof(line), "Dearest %.1f c  %s", spot::total_price(s, t->slots[r.dearest]), w2);
+        it.print(160, 90, id(font_small), WHITE, TextAlign::CENTER, line);
+        // hours per colour, each in its own colour
+        snprintf(line, sizeof(line), "Green %.0f h", r.green / 4.0f);
+        it.print(53, 112, id(font_small), GREEN, TextAlign::CENTER, line);
+        snprintf(line, sizeof(line), "Yellow %.0f h", r.yellow / 4.0f);
+        it.print(160, 112, id(font_small), YELLOW, TextAlign::CENTER, line);
+        snprintf(line, sizeof(line), "Red %.0f h", r.red / 4.0f);
+        it.print(267, 112, id(font_small), RED, TextAlign::CENTER, line);
+
+        // chart: all slots, no gaps; day names at midnight, hour labels every 6 h, white line at now
+        float maxv = s.red_from + 2.0f;
+        for (int i = 0; i < t->count; i++) {
+          float v = spot::total_price(s, t->slots[i]);
+          if (v > maxv) maxv = v;
+        }
+        auto y_of = [&](float v) -> int {
+          if (v < 0) v = 0;
+          return CH_BOT - (int) ((CH_BOT - CH_TOP) * v / maxv);
+        };
+        int n = t->count;
+        for (int i = 0; i < n; i++) {
+          float v = spot::total_price(s, t->slots[i]);
+          int x0 = i * 320 / n, x1b = (i + 1) * 320 / n;
+          int y = y_of(v);
+          if (y > CH_BOT - 1) y = CH_BOT - 1;
+          it.filled_rectangle(x0, y, x1b - x0 < 1 ? 1 : x1b - x0, CH_BOT - y, colour_of(spot::colour_for(s, v)));
+        }
+        for (float lim : {s.green_below, s.red_from}) {
+          int y = y_of(lim);
+          for (int x = 0; x < 320; x += 6)
+            it.line(x, y, x + 2, y, LINE);
+        }
+        for (int i = 0; i < n; i++) {
+          ESPTime lt = ESPTime::from_epoch_local(t->slots[i].start);
+          int x0 = i * 320 / n;
+          if (lt.minute != 0) continue;
+          if (lt.hour == 0) {
+            it.line(x0, CH_TOP - 4, x0, CH_BOT + 3, LINE);
+            std::string dn = lt.strftime("%a");
+            if (x0 < 295)  // no room for the name at the right edge
+              it.print(x0 + 3, CH_BOT + 4, id(font_small), WHITE, TextAlign::TOP_LEFT, dn.c_str());
+          } else if (lt.hour == 12 || lt.hour == 18) {  // 06 would collide with the day name
+            it.line(x0, CH_BOT, x0, CH_BOT + 3, LINE);
+            it.printf(x0, CH_BOT + 4, id(font_small), LINE, TextAlign::TOP_CENTER, "%02d", lt.hour);
+          }
+        }
+        int xn = idx * 320 / n;
+        it.line(xn, CH_TOP - 4, xn, CH_BOT, WHITE);
+        it.line(xn + 1, CH_TOP - 4, xn + 1, CH_BOT, WHITE);
+        return;
+      }
 
       if (off != 0) {
         // ---- Top while scrolled: which hours are shown, and the cheapest quarter-hour in them ----

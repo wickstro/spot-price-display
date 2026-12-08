@@ -19,7 +19,7 @@ when to wait with the washing machine or the shower. It only shows the price; it
 | `spot_price_logic.h` | Price logic (total price, colours, next green), plain C++ |
 | `spot_state.h` | The price tables used by the firmware |
 | `test/test_logic.cpp` | Laptop tests for the logic |
-| `tools/preview.py` | Renders a PNG of the screen with today's real prices |
+| `tools/preview.py` | Renders a PNG of the screen with today's real prices (`--offset 24` scrolled, `--all` overview) |
 
 ## Build
 ```sh
@@ -31,7 +31,8 @@ g++ -std=c++17 -Wall -o /tmp/test_logic test/test_logic.cpp && /tmp/test_logic
 ```
 **Touch:** tap the right or left half of the chart to scroll 6 h forward or back through the known prices (today
 and, after ~14:00, tomorrow). While scrolled, the top shows the hours on screen and the cheapest quarter-hour in
-them; tap the top area, or wait 30 s, to get back to now. "Scroll by touch" on the web page turns this off.
+them; tap the top area, or wait 30 s, to get back to now. Tapping the top area while at "now" shows **all known
+prices** on one screen (average, cheapest, dearest, hours per colour); any tap or 30 s goes back. "Scroll by touch" on the web page turns this off.
 
 The fees and colour limits are settings on the board's web page (`http://spot-price-display.local/`), stored in
 flash. Without Wi-Fi it opens a hotspot "Spot price display" for setting up the network.

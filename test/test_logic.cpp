@@ -96,6 +96,16 @@ int main() {
   CHECK(t.cheapest_in(s, 5, 10) == -1);
   CHECK(empty.cheapest_in(s, 0, 48) == -1);
 
+  // Summary (totals 15.49, 15.49, 20.49, 8.49, 9.49)
+  {
+    PriceTable::Summary r = t.summarize(s, 0, 192);
+    CHECK(r.slots == 5 && r.green == 2 && r.yellow == 2 && r.red == 1);
+    CHECK(r.cheapest == 3 && r.dearest == 2);
+    CHECK(near(r.avg, (15.49f * 2 + 20.49f + 8.49f + 9.49f) / 5));
+    PriceTable::Summary e = empty.summarize(s, 0, 192);
+    CHECK(e.slots == 0 && e.cheapest == -1 && e.dearest == -1 && e.avg == 0);
+  }
+
   // Scroll clamping: 192 slots (48 h), window 48, now at slot 70
   CHECK(clamp_offset(70, 192, 48, 0) == 0);
   CHECK(clamp_offset(70, 192, 48, 24) == 24);

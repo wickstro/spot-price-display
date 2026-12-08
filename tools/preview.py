@@ -53,7 +53,14 @@ def fetch():
     return sorted(slots.items())
 
 
-def render(slots, now, s=SETTINGS):
+def clamp_offset(now_idx, count, window, offset):
+    if now_idx < 0 or count <= 0:
+        return 0
+    max_start = max(count - window, now_idx)
+    return max(0, min(now_idx + offset, max_start)) - now_idx
+
+
+def render(slots, now, s=SETTINGS, offset=0):
     img = Image.new("RGB", (320, 240), "black")
     d = ImageDraw.Draw(img)
     idx = next((i for i, (st, _) in enumerate(slots) if st <= now < st + SLOT), -1)
@@ -62,6 +69,34 @@ def render(slots, now, s=SETTINGS):
         d.rectangle([0, 0, 319, top_h - 1], fill=GREY)
         d.text((160, 50), "No price data", font=font(22), fill=WHITE, anchor="mm")
         return img
+    n = 48
+    off = clamp_offset(idx, len(slots), n, offset)
+    start = idx + off
+    if off:
+        render_scrolled_top(d, slots, start, n, now, s)
+    else:
+        render_top(d, slots, idx, now, s)
+    render_chart(d, slots, idx, start, n, s)
+    return img
+
+
+def render_scrolled_top(d, slots, start, n, now, s):
+    d.rectangle([0, 0, 319, 129], fill=(0x2A, 0x34, 0x40))
+    win = slots[start:start + n]
+    a0 = datetime.fromtimestamp(win[0][0], TZ)
+    a1 = datetime.fromtimestamp(win[-1][0] + SLOT, TZ)
+    dd = (a0.date() - datetime.fromtimestamp(now, TZ).date()).days
+    day = {0: "Today", 1: "Tomorrow", -1: "Yesterday"}.get(dd, f"{a0:%a}")
+    mid, small = font(22), font(13)
+    d.text((160, 30), f"{day} {a0:%H:%M} - {a1:%H:%M}", font=mid, fill=WHITE, anchor="mm")
+    cst, csp = min(win, key=lambda x: total(s, *x))
+    d.text((160, 68), f"Cheapest {total(s, cst, csp):.1f} c at {datetime.fromtimestamp(cst, TZ):%H:%M}", font=mid,
+           fill=WHITE, anchor="mm")
+    d.text((160, 108), "Tap here for now", font=small, fill=LINE, anchor="mm")
+
+
+def render_top(d, slots, idx, now, s):
+    top_h = 130
     v_now = total(s, *slots[idx])
     c = colour(s, v_now)
     text = DARK if c == YELLOW else WHITE
@@ -83,8 +118,12 @@ def render(slots, now, s=SETTINGS):
             line = f"Green from {'tomorrow ' if gt.date() != nt.date() else ''}{gt:%H:%M}"
     d.text((160, 100), line, font=mid, fill=text, anchor="mm")
 
-    n, ch_top, ch_bot = 48, 138, 222
-    window = slots[idx:idx + n]
+
+
+def render_chart(d, slots, idx, start, n, s):
+    small = font(13)
+    ch_top, ch_bot = 138, 222
+    window = slots[start:start + n]
     maxv = max([s["red_from"] + 2] + [total(s, st, sp) for st, sp in window])
 
     def y_of(v):
@@ -95,7 +134,7 @@ def render(slots, now, s=SETTINGS):
         x0, x1 = i * 320 // n, (i + 1) * 320 // n - 1
         y = min(y_of(v), ch_bot - 1)
         d.rectangle([x0, y, x1 - 1, ch_bot - 1], fill=colour(s, v))
-        if i == 0:
+        if start + i == idx:
             d.rectangle([x0, y - 1, x1 - 1, ch_bot - 1], outline=WHITE)
         lt = datetime.fromtimestamp(st, TZ)
         if lt.minute == 0 and lt.hour % 3 == 0:
@@ -105,16 +144,23 @@ def render(slots, now, s=SETTINGS):
         y = y_of(lim)
         for x in range(0, 320, 6):
             d.line([x, y, x + 2, y], fill=LINE)
-    return img
+    my = (ch_top + ch_bot) // 2
+    if start > 0:
+        d.polygon([(1, my), (11, my - 11), (11, my + 11)], fill="black")
+        d.polygon([(3, my), (10, my - 8), (10, my + 8)], fill=WHITE)
+    if clamp_offset(idx, len(slots), n, start - idx + 1) > start - idx:
+        d.polygon([(318, my), (308, my - 11), (308, my + 11)], fill="black")
+        d.polygon([(316, my), (309, my - 8), (309, my + 8)], fill=WHITE)
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("out", nargs="?", default="preview.png")
     ap.add_argument("--scale", type=int, default=3)
+    ap.add_argument("--offset", type=int, default=0, help="scroll, in quarter-hours (24 = 6 h forward)")
     a = ap.parse_args()
     now = int(datetime.now(timezone.utc).timestamp())
-    img = render(fetch(), now)
+    img = render(fetch(), now, offset=a.offset)
     img.resize((320 * a.scale, 240 * a.scale), Image.NEAREST).save(a.out)
     print(f"wrote {a.out}")
 

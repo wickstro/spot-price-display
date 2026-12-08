@@ -14,6 +14,8 @@ substitutions:
   invert_colors: "false"
   mirror_x: "false"
   mirror_y: "false"
+  touch_mirror_x: "false"
+  touch_mirror_y: "false"
   price_url: https://api.porssisahko.net/v2/latest-prices.json
 
 esphome:
@@ -51,6 +53,14 @@ web_server:
 # api:
 #   encryption:
 #     key: !secret api_key
+
+globals:
+  - id: view_offset      # chart start, in quarter-hours from now (0 = now)
+    type: int
+    initial_value: "0"
+  - id: last_touch_ms
+    type: uint32_t
+    initial_value: "0"
 
 time:
   - platform: sntp
@@ -128,6 +138,27 @@ interval:
   - interval: 30s
     then:
       - component.update: tft
+  # Back to "now" 30 s after the last touch.
+  - interval: 1s
+    then:
+      - lambda: |-
+          if (id(view_offset) != 0 && millis() - id(last_touch_ms) > 30000) {
+            id(view_offset) = 0;
+            id(tft).update();
+          }
+
+# Touch scrolling can be turned off on the web page (back to the basic display).
+switch:
+  - platform: template
+    id: touch_scroll
+    name: "Scroll by touch"
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    on_turn_off:
+      - lambda: 'id(view_offset) = 0;'
+      - component.update: tft
+    on_turn_on:
+      - component.update: tft
 
 # ---- Settings (stored in flash, editable on the web page). Placeholders until the bill values are known. ----
 number:
@@ -182,6 +213,51 @@ spi:
     miso_pin:
       number: GPIO12
       ignore_strapping_warning: true  # wired on the board
+  - id: touch_spi  # the touch controller has its own SPI pins on the CYD
+    clk_pin: GPIO25
+    mosi_pin: GPIO32
+    miso_pin: GPIO39
+
+# Resistive touch (XPT2046). Tap the right/left half of the chart to scroll 6 h, tap the top area for "now".
+# If left/right or top/bottom come out swapped, flip touch_mirror_x / touch_mirror_y in substitutions.
+touchscreen:
+  - platform: xpt2046
+    id: touch
+    spi_id: touch_spi
+    cs_pin: GPIO33
+    interrupt_pin: GPIO36
+    display: tft
+    update_interval: 50ms
+    threshold: 400
+    calibration:
+      x_min: 280
+      x_max: 3860
+      y_min: 340
+      y_max: 3860
+    transform:
+      swap_xy: true
+      mirror_x: ${touch_mirror_x}
+      mirror_y: ${touch_mirror_y}
+    on_touch:
+      - lambda: |-
+          ESP_LOGI("touch", "x=%d y=%d (raw %d,%d)", touch.x, touch.y, touch.x_raw, touch.y_raw);
+          if (!id(touch_scroll).state) return;
+          id(last_touch_ms) = millis();
+          auto now = id(sntp_time).now();
+          if (!now.is_valid()) return;
+          const spot::PriceTable *t = spot::current;
+          int idx = t->index_at(now.timestamp);
+          int off = id(view_offset);
+          if (touch.y < 130)
+            off = 0;                               // top area: back to now
+          else
+            off += (touch.x >= 160) ? 24 : -24;    // chart: 6 h forward / back
+          off = spot::clamp_offset(idx, t->count, 48, off);
+          if (off != id(view_offset)) {
+            id(view_offset) = off;
+            id(tft).update();
+          }
+
 font:
   - file:
       type: gfonts
@@ -255,61 +331,96 @@ display:
       }
       time_t tnow = now.timestamp;
       int idx = t->index_at(tnow);
-      spot::Colour c = t->colour_now(s, tnow);
-      it.filled_rectangle(0, 0, 320, TOP_H, colour_of(c));
-      Color text = (c == spot::YELLOW) ? DARK : WHITE;
-
-      if (idx < 0) {
-        it.print(160, 50, id(font_mid), text, TextAlign::CENTER, "No price data");
-        it.print(160, 85, id(font_small), text, TextAlign::CENTER,
-                 wifi::global_wifi_component->is_connected() ? "price service not answering" : "no Wi-Fi");
-      } else {
-        char buf[16];
-        snprintf(buf, sizeof(buf), "%.1f", spot::total_price(s, t->slots[idx]));
-        int x1, y1, w, h;
-        it.get_text_bounds(0, 0, buf, id(font_big), TextAlign::TOP_LEFT, &x1, &y1, &w, &h);
-        int unit_w = 62;
-        int x = (320 - w - unit_w) / 2;
-        it.print(x, 8, id(font_big), text, TextAlign::TOP_LEFT, buf);
-        it.print(x + w + 6, 8 + h - 6, id(font_mid), text, TextAlign::BOTTOM_LEFT, "c/kWh");
-
-        time_t g = t->next_green_start(s, tnow);
-        char line[40];
-        if (c == spot::GREEN) {
-          snprintf(line, sizeof(line), "Cheap now");
-        } else if (g == 0) {
-          snprintf(line, sizeof(line), "No green in known prices");
-        } else {
-          ESPTime gt = ESPTime::from_epoch_local(g);
-          bool tomorrow = gt.day_of_year != now.day_of_year;
-          snprintf(line, sizeof(line), "Green from %s%02d:%02d", tomorrow ? "tomorrow " : "", gt.hour, gt.minute);
-        }
-        it.print(160, 100, id(font_mid), text, TextAlign::CENTER, line);
-      }
-      if (t->fetch_stale(tnow))
-        it.print(4, 2, id(font_small), text, TextAlign::TOP_LEFT, "offline");
-
-      // ---- Bottom: next 12 h, 48 quarter-hour bars ----
       const int N = 48, CH_TOP = 138, CH_BOT = 222;
+      bool touch_on = id(touch_scroll).state;
+      int off = touch_on ? spot::clamp_offset(idx, t->count, N, id(view_offset)) : 0;
+      int start = idx + off;
+
+      if (off != 0) {
+        // ---- Top while scrolled: which hours are shown, and the cheapest quarter-hour in them ----
+        const Color SLATE(0x2A, 0x34, 0x40);
+        it.filled_rectangle(0, 0, 320, TOP_H, SLATE);
+        auto day_name = [&](ESPTime x, char *out, size_t n) {
+          int d = x.day_of_year - now.day_of_year;
+          if (d < -300) d += 365; else if (d > 300) d -= 365;  // across new year
+          if (d == 0) snprintf(out, n, "Today");
+          else if (d == 1) snprintf(out, n, "Tomorrow");
+          else if (d == -1) snprintf(out, n, "Yesterday");
+          else { std::string w = x.strftime("%a"); snprintf(out, n, "%s", w.c_str()); }
+        };
+        int last = start + N - 1;
+        if (last >= t->count) last = t->count - 1;
+        ESPTime a0 = ESPTime::from_epoch_local(t->slots[start].start);
+        ESPTime a1 = ESPTime::from_epoch_local(t->slots[last].start + spot::SLOT_SECONDS);
+        char d0[12], line[48];
+        day_name(a0, d0, sizeof(d0));
+        snprintf(line, sizeof(line), "%s %02d:%02d - %02d:%02d", d0, a0.hour, a0.minute, a1.hour, a1.minute);
+        it.print(160, 30, id(font_mid), WHITE, TextAlign::CENTER, line);
+        int cb = t->cheapest_in(s, start, N);
+        if (cb >= 0) {
+          ESPTime ct = ESPTime::from_epoch_local(t->slots[cb].start);
+          snprintf(line, sizeof(line), "Cheapest %.1f c at %02d:%02d", spot::total_price(s, t->slots[cb]), ct.hour,
+                   ct.minute);
+          it.print(160, 68, id(font_mid), WHITE, TextAlign::CENTER, line);
+        }
+        it.print(160, 108, id(font_small), LINE, TextAlign::CENTER, "Tap here for now");
+      } else {
+        // ---- Top: colour now, big price, when green ----
+        spot::Colour c = t->colour_now(s, tnow);
+        it.filled_rectangle(0, 0, 320, TOP_H, colour_of(c));
+        Color text = (c == spot::YELLOW) ? DARK : WHITE;
+
+        if (idx < 0) {
+          it.print(160, 50, id(font_mid), text, TextAlign::CENTER, "No price data");
+          it.print(160, 85, id(font_small), text, TextAlign::CENTER,
+                   wifi::global_wifi_component->is_connected() ? "price service not answering" : "no Wi-Fi");
+        } else {
+          char buf[16];
+          snprintf(buf, sizeof(buf), "%.1f", spot::total_price(s, t->slots[idx]));
+          int x1, y1, w, h;
+          it.get_text_bounds(0, 0, buf, id(font_big), TextAlign::TOP_LEFT, &x1, &y1, &w, &h);
+          int unit_w = 62;
+          int x = (320 - w - unit_w) / 2;
+          it.print(x, 8, id(font_big), text, TextAlign::TOP_LEFT, buf);
+          it.print(x + w + 6, 8 + h - 6, id(font_mid), text, TextAlign::BOTTOM_LEFT, "c/kWh");
+
+          time_t g = t->next_green_start(s, tnow);
+          char line[40];
+          if (c == spot::GREEN) {
+            snprintf(line, sizeof(line), "Cheap now");
+          } else if (g == 0) {
+            snprintf(line, sizeof(line), "No green in known prices");
+          } else {
+            ESPTime gt = ESPTime::from_epoch_local(g);
+            bool tomorrow = gt.day_of_year != now.day_of_year;
+            snprintf(line, sizeof(line), "Green from %s%02d:%02d", tomorrow ? "tomorrow " : "", gt.hour, gt.minute);
+          }
+          it.print(160, 100, id(font_mid), text, TextAlign::CENTER, line);
+        }
+        if (t->fetch_stale(tnow))
+          it.print(4, 2, id(font_small), text, TextAlign::TOP_LEFT, "offline");
+      }
+
+      // ---- Bottom: 12 h (48 quarter-hour bars) from `start` ----
       if (idx < 0) return;
       float maxv = s.red_from + 2.0f;
-      for (int i = 0; i < N && idx + i < t->count; i++) {
-        float v = spot::total_price(s, t->slots[idx + i]);
+      for (int i = 0; i < N && start + i < t->count; i++) {
+        float v = spot::total_price(s, t->slots[start + i]);
         if (v > maxv) maxv = v;
       }
       auto y_of = [&](float v) -> int {
         if (v < 0) v = 0;
         return CH_BOT - (int) ((CH_BOT - CH_TOP) * v / maxv);
       };
-      for (int i = 0; i < N && idx + i < t->count; i++) {
-        const spot::Slot &sl = t->slots[idx + i];
+      for (int i = 0; i < N && start + i < t->count; i++) {
+        const spot::Slot &sl = t->slots[start + i];
         float v = spot::total_price(s, sl);
         int x0 = i * 320 / N, x1b = (i + 1) * 320 / N - 1;
         int y = y_of(v);
         if (y > CH_BOT - 1) y = CH_BOT - 1;  // always at least 1 px
         it.filled_rectangle(x0, y, x1b - x0, CH_BOT - y, colour_of(spot::colour_for(s, v)));
-        if (i == 0)
-          it.rectangle(x0, y - 1, x1b - x0, CH_BOT - y + 1, WHITE);
+        if (start + i == idx)
+          it.rectangle(x0, y - 1, x1b - x0, CH_BOT - y + 1, WHITE);  // now
         ESPTime lt = ESPTime::from_epoch_local(sl.start);
         if (lt.minute == 0 && lt.hour % 3 == 0) {
           it.line(x0, CH_BOT, x0, CH_BOT + 3, LINE);
@@ -321,4 +432,16 @@ display:
         int y = y_of(lim);
         for (int x = 0; x < 320; x += 6)
           it.line(x, y, x + 2, y, LINE);
+      }
+      // scroll arrows: only where there is more to see
+      if (touch_on) {
+        const int MY = (CH_TOP + CH_BOT) / 2;
+        if (start > 0) {
+          it.filled_triangle(1, MY, 11, MY - 11, 11, MY + 11, Color::BLACK);
+          it.filled_triangle(3, MY, 10, MY - 8, 10, MY + 8, WHITE);
+        }
+        if (spot::clamp_offset(idx, t->count, N, off + 1) > off) {
+          it.filled_triangle(318, MY, 308, MY - 11, 308, MY + 11, Color::BLACK);
+          it.filled_triangle(316, MY, 309, MY - 8, 309, MY + 8, WHITE);
+        }
       }

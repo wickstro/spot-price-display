@@ -89,6 +89,26 @@ int main() {
   CHECK(full.count == MAX_SLOTS);
   CHECK(!full.add(base + MAX_SLOTS * SLOT_SECONDS, 1.0f));
 
+  // Cheapest slot in a range (totals 15.49, 15.49, 20.49, 8.49, 9.49)
+  CHECK(t.cheapest_in(s, 0, 5) == 3);
+  CHECK(t.cheapest_in(s, 0, 3) == 0);
+  CHECK(t.cheapest_in(s, 4, 10) == 4);
+  CHECK(t.cheapest_in(s, 5, 10) == -1);
+  CHECK(empty.cheapest_in(s, 0, 48) == -1);
+
+  // Scroll clamping: 192 slots (48 h), window 48, now at slot 70
+  CHECK(clamp_offset(70, 192, 48, 0) == 0);
+  CHECK(clamp_offset(70, 192, 48, 24) == 24);
+  CHECK(clamp_offset(70, 192, 48, 96) == 74);    // last window starts at 144
+  CHECK(clamp_offset(70, 192, 48, -24) == -24);
+  CHECK(clamp_offset(70, 192, 48, -96) == -70);  // can't go before the first slot
+  // Before tomorrow's prices: 96 slots, now at 80 -> fewer than 48 left, forward stays at now
+  CHECK(clamp_offset(80, 96, 48, 24) == 0);
+  CHECK(clamp_offset(80, 96, 48, -24) == -24);
+  // No data
+  CHECK(clamp_offset(-1, 0, 48, 24) == 0);
+  CHECK(clamp_offset(-1, 192, 48, -24) == 0);
+
   if (failures) {
     printf("%d check(s) failed\n", failures);
     return 1;

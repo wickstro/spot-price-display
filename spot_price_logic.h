@@ -118,6 +118,32 @@ class PriceTable {
   bool fetch_stale(time_t now, long max_age = 6 * 3600) const {
     return last_fetch == 0 || now - last_fetch > max_age;
   }
+
+  // Index of the cheapest slot in [start, start + n), or -1 if none.
+  int cheapest_in(const Settings &s, int start, int n) const {
+    int best = -1;
+    for (int i = start; i < start + n && i < count; i++)
+      if (i >= 0 && (best < 0 || total_price(s, slots[i]) < total_price(s, slots[best])))
+        best = i;
+    return best;
+  }
 };
+
+// Scrolling the chart. The chart shows `window` slots starting at now_idx + offset. Returns the offset clamped so
+// the chart starts at or after the first known slot and never goes further forward than needed to show the last
+// known slot (forward is never limited below 0: offset 0 = now is always allowed).
+inline int clamp_offset(int now_idx, int count, int window, int offset) {
+  if (now_idx < 0 || count <= 0)
+    return 0;
+  int max_start = count - window;
+  if (max_start < now_idx)
+    max_start = now_idx;
+  int start = now_idx + offset;
+  if (start > max_start)
+    start = max_start;
+  if (start < 0)
+    start = 0;
+  return start - now_idx;
+}
 
 }  // namespace spot

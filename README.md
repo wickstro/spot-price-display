@@ -29,6 +29,10 @@ g++ -std=c++17 -Wall -o /tmp/test_logic test/test_logic.cpp && /tmp/test_logic
 .venv/bin/python tools/preview.py preview.png
 .venv/bin/esphome run spot-price-display.yaml   # first time over USB, later over Wi-Fi
 ```
+**Touch:** tap the right or left half of the chart to scroll 6 h forward or back through the known prices (today
+and, after ~14:00, tomorrow). While scrolled, the top shows the hours on screen and the cheapest quarter-hour in
+them; tap the top area, or wait 30 s, to get back to now. "Scroll by touch" on the web page turns this off.
+
 The fees and colour limits are settings on the board's web page (`http://spot-price-display.local/`), stored in
 flash. Without Wi-Fi it opens a hotspot "Spot price display" for setting up the network.
 

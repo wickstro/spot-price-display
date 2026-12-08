@@ -48,6 +48,32 @@ Its settings page is `http://spot-price-display-2.local/` on that house's networ
 Board variants: the ELEGOO 2.8" boards work with the defaults. If the colours are inverted or the picture is mirrored, change `invert_colors` / `mirror_x` /
 `mirror_y` at the top of the YAML. Some CYD variants use an ST7789 instead of an ILI9341 (`display_model`).
 
+## To do
+
+### Tonight, on the home desktop
+- [ ] Note down the `ota_password` from this desktop's `secrets.yaml` (needed on the laptop to update the home
+      display over Wi-Fi later).
+- [ ] Make sure the laptop can clone the private repo: copy `~/.ssh/id_ed25519_wickstro` and the
+      `github-wickstro` entry in `~/.ssh/config`, or add a new key from the laptop to GitHub. Test with a clone.
+- [ ] Move display 1 from the desktop's USB port to its charger.
+
+### Tomorrow (2026-12-09), at the other house, on the laptop
+- [ ] Set up the repo on the laptop, see "Setting up on another computer" below.
+- [ ] Linux: give the user access to the USB port (`uucp` on Arch, `dialout` on Debian/Ubuntu), log out and in.
+- [ ] Fill in `secrets.yaml`: `wifi2_ssid` / `wifi2_password` = the other house's Wi-Fi (2.4 GHz), the same
+      `ota_password` as at home, anything for the rest.
+- [ ] Plug in display 2 and flash it: `.venv/bin/esphome run spot-price-display-2.yaml`
+      (or ask Claude: "flash unit 2, see the To do in README").
+- [ ] Check the screen: the picture the right way round, colours right, touch scrolls the right way. Should match
+      display 1 (same ELEGOO board), so no setting changes are expected.
+- [ ] If the other house has a different electricity contract, set its margin on `http://spot-price-display-2.local/`.
+- [ ] Commit any changes and push.
+
+### Later, maybe
+- [ ] The hourly price download freezes the screen for about 10 s; could be moved off the main loop.
+- [ ] A short chime from the speaker output when the price turns green (needs a small speaker).
+- [ ] Night mode: dim the backlight at night.
+
 ## Setting up on another computer
 The code is in git, but `secrets.yaml` (Wi-Fi passwords) and the tools are not. On the new computer:
 ```sh
@@ -62,7 +88,7 @@ cp secrets.example.yaml secrets.yaml   # then fill it in
 - Linux: the user must be allowed to use the USB serial port (`dialout` on Debian/Ubuntu, `uucp` on Arch), then log
   out and in. macOS: no setup needed for the CH340 on recent versions.
 
-## To fill in
+## Settings
 | Setting | Value | From |
 |---|---|---|
 | Seller's margin | 0.49 c/kWh incl. VAT 25.5 % | electricity contract, given 2026-11-18 |

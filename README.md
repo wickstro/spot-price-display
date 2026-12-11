@@ -62,17 +62,17 @@ Board variants: the ELEGOO 2.8" boards work with the defaults. If the colours ar
       `github-wickstro` entry in `~/.ssh/config`, or add a new key from the laptop to GitHub. Test with a clone.
 - [ ] Move display 1 from the desktop's USB port to its charger.
 
-### Tomorrow (2026-12-09), at the other house, on the laptop
-- [ ] Set up the repo on the laptop, see "Setting up on another computer" below.
-- [ ] Linux: give the user access to the USB port (`uucp` on Arch, `dialout` on Debian/Ubuntu), log out and in.
-- [ ] Fill in `secrets.yaml`: `wifi2_ssid` / `wifi2_password` = the other house's Wi-Fi (2.4 GHz), the same
+### At the other house, on the laptop (done 2026-12-11)
+- [x] Set up the repo on the laptop, see "Setting up on another computer" below.
+- [x] Linux: give the user access to the USB port (`uucp` on Arch, `dialout` on Debian/Ubuntu), log out and in.
+- [x] Fill in `secrets.yaml`: `wifi2_ssid` / `wifi2_password` = the other house's Wi-Fi (2.4 GHz), the same
       `ota_password` as at home, anything for the rest.
-- [ ] Plug in display 2 and flash it: `.venv/bin/esphome run spot-price-display-2.yaml`
+- [x] Plug in display 2 and flash it: `.venv/bin/esphome run spot-price-display-2.yaml`
       (or ask Claude: "flash unit 2, see the To do in README").
-- [ ] Check the screen: the picture the right way round, colours right, touch scrolls the right way. Should match
+- [x] Check the screen: the picture the right way round, colours right, touch scrolls the right way. Should match
       display 1 (same ELEGOO board), so no setting changes are expected.
-- [ ] If the other house has a different electricity contract, set its margin on `http://spot-price-display-2.local/`.
-- [ ] Commit any changes and push.
+- [x] If the other house has a different electricity contract, set its margin on `http://spot-price-display-2.local/`.
+- [x] Commit any changes and push.
 
 ### Later, maybe
 - [x] The hourly price download no longer freezes the screen (runs in a background task, `spot_fetch.h`).
@@ -91,7 +91,7 @@ cp secrets.example.yaml secrets.yaml   # then fill it in
 - Use the **same `ota_password`** as on the first computer if this one should also update the home display over
   Wi-Fi; any value works for a board that is flashed over USB for the first time.
 - Linux: the user must be allowed to use the USB serial port (`dialout` on Debian/Ubuntu, `uucp` on Arch), then log
-  out and in. macOS: no setup needed for the CH340 on recent versions.
+  out and in (or run `newgrp uucp` in the terminal to use the group without logging out). macOS: no setup needed for the CH340 on recent versions.
 
 ## Settings
 | Setting | Value | From |

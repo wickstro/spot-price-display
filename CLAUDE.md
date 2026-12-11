@@ -27,17 +27,19 @@ know when not to run the washing machine or take a shower. Started 2026-11-18.
   ESP32-D0WD-V3, 4 MB flash, no PSRAM, CH340 USB serial. Works with the CYD pins, `ILI9341`,
   `invert_colors: false`, `mirror_x: false`, `mirror_y: false`. Factory demo backed up in `backup/` (git-ignored).
 - Unit 1 = `spot-price-display` (home, 192.168.100.171). Unit 2 = `spot-price-display-2.yaml` for the user's
-  other house, on that house's Wi-Fi (`wifi2_*` secrets); it can only be updated over Wi-Fi from there.
+  other house, on that house's Wi-Fi `Inteno_5F` (`wifi2_*` secrets, 192.168.1.17); it can only be updated over
+  Wi-Fi from there.
 - Powered by VCREEN USB-A chargers (USB-A avoids the USB-C CC-resistor problem).
 - Firmware: ESPHome. The price download runs in a FreeRTOS task (`spot_fetch.h`); RAM is tight (77 kB screen
   buffer, ~90 kB free before the TLS handshake), so allocate after connecting.
 - No speaker attached, on purpose (decided 2026-12-08): the chime code stays but is silent. Don't suggest speakers.
 - Flashing over USB needs the user in the `uucp` group (`/dev/ttyUSB0`); CH340 fails reading at 921600 baud, use 460800.
 
-## Status (2026-12-08)
-- Unit 1 runs at home (flashed from the home desktop). Unit 2 is not flashed yet: planned for 2026-12-09 at the
-  other house, from the laptop (fresh clone; see README "Setting up on another computer"). Steps there: fill in
-  `secrets.yaml` (wifi + wifi2), plug in the board, `esphome run spot-price-display-2.yaml`, check the screen.
+## Status (2026-12-11)
+- Unit 1 runs at home (flashed from the home desktop). Unit 2 flashed over USB from the laptop at the other house on
+  2026-12-11: Wi-Fi, prices, screen and touch all checked OK. Both units done; only the "Later, maybe" ideas remain.
+- On the laptop (Arch) `sg` is not installed; to use the `uucp` group without logging out, pipe the commands
+  into `newgrp uucp`.
 
 ## Git
 - Commit as Lotta Hardman <lotta.hardman@gmail.com> (set in this repo's config; the laptop's global identity is

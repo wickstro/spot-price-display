@@ -55,12 +55,12 @@ Board variants: the ELEGOO 2.8" boards work with the defaults. If the colours ar
 
 ## To do
 
-### Tonight, on the home desktop
-- [ ] Note down the `ota_password` from this desktop's `secrets.yaml` (needed on the laptop to update the home
+### On the home desktop (done)
+- [x] Note down the `ota_password` from this desktop's `secrets.yaml` (needed on the laptop to update the home
       display over Wi-Fi later).
-- [ ] Make sure the laptop can clone the private repo: copy `~/.ssh/id_ed25519_wickstro` and the
+- [x] Make sure the laptop can clone the private repo: copy `~/.ssh/id_ed25519_wickstro` and the
       `github-wickstro` entry in `~/.ssh/config`, or add a new key from the laptop to GitHub. Test with a clone.
-- [ ] Move display 1 from the desktop's USB port to its charger.
+- [x] Move display 1 from the desktop's USB port to its charger.
 
 ### At the other house, on the laptop (done 2026-12-11)
 - [x] Set up the repo on the laptop, see "Setting up on another computer" below.
